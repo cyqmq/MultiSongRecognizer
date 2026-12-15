@@ -36,7 +36,7 @@ import com.multirecognize.app.audio.AudioRecorder
 import com.multirecognize.app.data.PlatformLink
 import com.multirecognize.app.data.RecognitionHistory
 import com.multirecognize.app.data.RecognitionResult
-import com.multirecognize.app.recognition.AuddClient
+import com.multirecognize.app.recognition.AudioTagClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -327,9 +327,9 @@ class FloatingRecognizeService : Service() {
     /* ---------------- 录音 & 识别 ---------------- */
 
     private fun startRecording() {
-        val token = prefs.getString("api_token", "") ?: ""
+        val token = prefs.getString("audiotag_api_key", "") ?: ""
         if (token.isBlank()) {
-            showPanel(null, "请先在 App 内配置 AudD Token", emptyList())
+            showPanel(null, "请先在 App 内配置 AudioTag API Key", emptyList())
             return
         }
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
@@ -362,7 +362,7 @@ class FloatingRecognizeService : Service() {
     private fun stopAndRecognize() {
         recordJob?.cancel()
         recordJob = null
-        finalizeRecording(prefs.getString("api_token", "") ?: "")
+        finalizeRecording(prefs.getString("audiotag_api_key", "") ?: "")
     }
 
     /** 停止录音并上传识别 */
@@ -382,7 +382,7 @@ class FloatingRecognizeService : Service() {
         showPanel(null, "正在识别…", emptyList())
         scope.launch {
             try {
-                val result = AuddClient.recognize(token, audio)
+                val result = AudioTagClient.recognize(token, audio)
                 RecognitionHistory.add(this@FloatingRecognizeService, result)
                 showPanel(result, null, result.platforms)
             } catch (e: Exception) {
