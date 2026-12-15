@@ -1,5 +1,9 @@
 package com.multirecognize.app.recognition
 
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
 import com.multirecognize.app.data.PlatformLink
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -47,7 +51,7 @@ object PlatformLinkResolver {
         .build()
 
     /** 解析歌曲标题/歌手，返回按固定顺序排列的平台链接（含升级后的直链）。 */
-    suspend fun resolve(title: String, artist: String): List<PlatformLink> =
+    suspend fun resolve(title: String, artist: String, context: Context): List<PlatformLink> =
         withContext(Dispatchers.IO) {
         val query = "$title $artist".trim()
         val q = URLEncoder.encode(query, "UTF-8")
@@ -74,7 +78,7 @@ object PlatformLinkResolver {
         // 2. 并行升级真实直链（各平台独立容错）
         val direct = coroutineScope {
             listOf(
-                async { resolveNetease(q) to NET_EASE },
+                async { resolveNetease(q, context) to NET_EASE },
                 async { resolveQq(q) to QQ },
                 async { resolveKugou(q) to KUGOU },
                 async { resolveDeezer(q) to DEEZER },
@@ -94,7 +98,7 @@ object PlatformLinkResolver {
 
     /* ---------------- 各平台公开接口 ---------------- */
 
-    private fun resolveNetease(q: String): String? = try {
+    private fun resolveNetease(q: String, context: Context): String? = try {
         val req = Request.Builder()
             .url("https://music.163.com/api/search/get/web?s=$q&type=1&offset=0&limit=5")
             .header("referer", "https://music.163.com/")
@@ -107,9 +111,20 @@ object PlatformLinkResolver {
                 ?.optJSONArray("songs")
                 ?.optJSONObject(0)
                 ?.optLong("id", -1L) ?: -1L
-            if (id > 0) "https://music.163.com/#/song?id=$id" else null
+            if (id <= 0) return@use null
+            // 已安装网易云 App → orpheus scheme 直接拉起播放；否则回退移动端网页
+            val orpheus = "orpheus://song/$id"
+            if (canOpenScheme(context, orpheus)) orpheus
+            else "https://y.music.163.com/m/song?id=$id"
         }
     } catch (_: Exception) { null }
+
+    /** 判断是否有 App 能处理指定 scheme（如网易云 orpheus://）。 */
+    private fun canOpenScheme(context: Context, uri: String): Boolean =
+        context.packageManager.resolveActivity(
+            Intent(Intent.ACTION_VIEW, Uri.parse(uri)),
+            PackageManager.MATCH_DEFAULT_ONLY
+        ) != null
 
     private fun resolveQq(q: String): String? = try {
         val req = Request.Builder()

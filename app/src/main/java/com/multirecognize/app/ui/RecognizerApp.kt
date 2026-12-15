@@ -1207,7 +1207,7 @@ private suspend fun runRecognition(
 
     onState(UiState.Recognizing)
     try {
-        val result = MultiRecognizer.recognize(audio, config)
+        val result = MultiRecognizer.recognize(audio, config, context)
         RecognitionHistory.add(context, result)
         onState(UiState.Success(result))
     } catch (e: Exception) {

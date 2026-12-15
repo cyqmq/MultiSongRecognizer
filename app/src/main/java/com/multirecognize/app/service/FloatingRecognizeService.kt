@@ -387,7 +387,7 @@ class FloatingRecognizeService : Service() {
         showPanel(null, "正在识别…", emptyList())
         scope.launch {
             try {
-                val result = MultiRecognizer.recognize(audio, config)
+                val result = MultiRecognizer.recognize(audio, config, this@FloatingRecognizeService)
                 RecognitionHistory.add(this@FloatingRecognizeService, result)
                 showPanel(result, null, result.platforms)
             } catch (e: Exception) {

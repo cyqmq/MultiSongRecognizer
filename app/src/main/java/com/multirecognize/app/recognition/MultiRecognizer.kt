@@ -1,5 +1,6 @@
 package com.multirecognize.app.recognition
 
+import android.content.Context
 import com.multirecognize.app.data.RecognitionResult
 import com.multirecognize.app.recognition.kugou.KugouRecognizer
 import com.multirecognize.app.recognition.netease.NeteaseRecognizer
@@ -22,7 +23,7 @@ import java.io.File
  */
 object MultiRecognizer {
 
-    suspend fun recognize(audioFile: File, config: RecognitionConfig): RecognitionResult {
+    suspend fun recognize(audioFile: File, config: RecognitionConfig, context: Context): RecognitionResult {
         var firstError: Exception? = null
 
         suspend fun run(engine: suspend () -> RecognitionResult): RecognitionResult? =
@@ -36,31 +37,31 @@ object MultiRecognizer {
         // 1. AudioTag（需配置 API Key）
         if (config.audioTagKey.isNotBlank()) {
             run { AudioTagClient.recognize(config.audioTagKey, audioFile) }?.let {
-                return it.resolveLinks()
+                return it.resolveLinks(context)
             }
         }
         // 2. 网易云兜底（免注册）
-        run { NeteaseRecognizer.recognize(audioFile) }?.let { return it.resolveLinks() }
+        run { NeteaseRecognizer.recognize(audioFile) }?.let { return it.resolveLinks(context) }
         // 3. 酷狗兜底（免注册）
-        run { KugouRecognizer.recognize(audioFile) }?.let { return it.resolveLinks() }
+        run { KugouRecognizer.recognize(audioFile) }?.let { return it.resolveLinks(context) }
         // 4. Shazam（免注册、全球）
-        run { ShazamClient.recognize(audioFile) }?.let { return it.resolveLinks() }
+        run { ShazamClient.recognize(audioFile) }?.let { return it.resolveLinks(context) }
         // 5. AudD（需 API Token）
         if (config.auddToken.isNotBlank()) {
             run { AuddClient.recognize(config.auddToken, audioFile) }?.let {
-                return it.resolveLinks()
+                return it.resolveLinks(context)
             }
         }
         // 6. ACRCloud（需 Access Key/Secret）
         if (config.acrCloudAccessKey.isNotBlank()) {
             run { AcrCloudClient.recognize(config.acrCloudHost, config.acrCloudAccessKey, config.acrCloudAccessSecret, audioFile) }
-                ?.let { return it.resolveLinks() }
+                ?.let { return it.resolveLinks(context) }
         }
 
         throw firstError ?: RecognitionException("未能识别出歌曲，请再试一次")
     }
 
     /** 升级平台直链（各平台独立失败则保留搜索链）。 */
-    private suspend fun RecognitionResult.resolveLinks(): RecognitionResult =
-        copy(platforms = PlatformLinkResolver.resolve(title, artist))
+    private suspend fun RecognitionResult.resolveLinks(context: Context): RecognitionResult =
+        copy(platforms = PlatformLinkResolver.resolve(title, artist, context))
 }
