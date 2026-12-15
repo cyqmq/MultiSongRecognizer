@@ -93,7 +93,8 @@ import com.multirecognize.app.data.HistoryEntry
 import com.multirecognize.app.data.PlatformLink
 import com.multirecognize.app.data.RecognitionHistory
 import com.multirecognize.app.data.RecognitionResult
-import com.multirecognize.app.recognition.AudioTagClient
+import com.multirecognize.app.recognition.MultiRecognizer
+import com.multirecognize.app.recognition.RecognitionConfig
 import com.multirecognize.app.service.FloatingRecognizeService
 import com.multirecognize.app.service.RecognizeTileService
 import kotlinx.coroutines.delay
@@ -127,6 +128,10 @@ private val dashboardPlatforms = listOf(
 
 private const val PREFS = "multi_song_prefs"
 private const val KEY_TOKEN = "audiotag_api_key"
+private const val KEY_AUDD = "audd_api_token"
+private const val KEY_ACR_HOST = "acrcloud_host"
+private const val KEY_ACR_KEY = "acrcloud_access_key"
+private const val KEY_ACR_SECRET = "acrcloud_access_secret"
 private const val KEY_FLOAT = "float_enabled"
 private const val RECORD_SECONDS = 8
 
@@ -134,7 +139,7 @@ private const val RECORD_SECONDS = 8
 @Composable
 fun RecognizerApp() {
     val context = LocalContext.current
-    var apiToken by remember { mutableStateOf(loadToken(context)) }
+    var recogConfig by remember { mutableStateOf(loadConfig(context)) }
     var state by remember { mutableStateOf<UiState>(UiState.Idle) }
     var showSettings by remember { mutableStateOf(false) }
     var recordSeconds by remember { mutableIntStateOf(RECORD_SECONDS) }
@@ -167,7 +172,7 @@ fun RecognizerApp() {
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) {
-            scope.launch { runRecognition(context, recorder, apiToken) { state = it } }
+            scope.launch { runRecognition(context, recorder, recogConfig) { state = it } }
         } else {
             state = UiState.Error("需要麦克风权限才能识别")
         }
@@ -176,13 +181,12 @@ fun RecognizerApp() {
     val onRecognizeClick: () -> Unit = {
         when {
             state == UiState.Recording || state == UiState.Recognizing -> Unit
-            apiToken.isBlank() -> showSettings = true
             else -> {
                 val granted = ContextCompat.checkSelfPermission(
                     context, Manifest.permission.RECORD_AUDIO
                 ) == PackageManager.PERMISSION_GRANTED
                 if (granted) {
-                    scope.launch { runRecognition(context, recorder, apiToken) { state = it } }
+                    scope.launch { runRecognition(context, recorder, recogConfig) { state = it } }
                 } else {
                     permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                 }
@@ -295,7 +299,7 @@ fun RecognizerApp() {
             HeroCard(
                 state = state,
                 recordSeconds = recordSeconds,
-                hasToken = apiToken.isNotBlank(),
+                hasToken = recogConfig.audioTagKey.isNotBlank(),
                 onRecognize = onRecognizeClick,
                 onOpenSettings = { showSettings = true }
             )
@@ -334,7 +338,7 @@ fun RecognizerApp() {
 
             Spacer(Modifier.height(8.dp))
             Text(
-                "识别服务：AudioTag · 免费约 1000 首/月",
+                "识别服务：AudioTag · 网易云 · 酷狗 · Shazam · AudD · ACRCloud（免注册引擎无需配置）",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.fillMaxWidth(),
@@ -346,10 +350,10 @@ fun RecognizerApp() {
 
     if (showSettings) {
         SettingsDialog(
-            token = apiToken,
-            onSave = { newToken ->
-                apiToken = newToken
-                saveToken(context, newToken)
+            config = recogConfig,
+            onSave = { newConfig ->
+                recogConfig = newConfig
+                saveConfig(context, newConfig)
                 showSettings = false
             },
             onDismiss = { showSettings = false }
@@ -922,39 +926,110 @@ private fun FloatingSection(enabled: Boolean, onToggle: (Boolean) -> Unit) {
 /* ---------------- 设置弹窗 ---------------- */
 
 @Composable
-private fun SettingsDialog(token: String, onSave: (String) -> Unit, onDismiss: () -> Unit) {
-    var value by remember { mutableStateOf(token) }
+private fun SettingsDialog(config: RecognitionConfig, onSave: (RecognitionConfig) -> Unit, onDismiss: () -> Unit) {
+    var audioTag by remember { mutableStateOf(config.audioTagKey) }
+    var audd by remember { mutableStateOf(config.auddToken) }
+    var acrHost by remember { mutableStateOf(config.acrCloudHost) }
+    var acrKey by remember { mutableStateOf(config.acrCloudAccessKey) }
+    var acrSecret by remember { mutableStateOf(config.acrCloudAccessSecret) }
     val context = LocalContext.current
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("API 设置") },
+        title = { Text("识别引擎设置") },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                // AudioTag
                 Text(
-                    "配置 AudioTag API Key（免费注册，每月约 1000 首识别，无需信用卡）。获取步骤：",
+                    "AudioTag API Key（免费注册，每月约 1000 首识别，无需信用卡）",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall
                 )
                 Spacer(Modifier.height(4.dp))
-                Text("1. 打开 audiotag.info 并注册账号", style = MaterialTheme.typography.bodySmall)
-                Text("2. 在用户中心「API keys」生成 Key", style = MaterialTheme.typography.bodySmall)
-                Spacer(Modifier.height(12.dp))
                 OutlinedTextField(
-                    value = value,
-                    onValueChange = { value = it },
-                    label = { Text("API Key") },
+                    value = audioTag,
+                    onValueChange = { audioTag = it },
+                    label = { Text("AudioTag API Key（可选）") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                Spacer(Modifier.height(8.dp))
                 TextButton(onClick = { openUrl(context, "https://audiotag.info/apisection") }) {
                     Text("前往 audiotag.info 获取")
+                }
+
+                Spacer(Modifier.height(8.dp))
+                HorizontalDivider()
+
+                // AudD
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "AudD API Token（免费注册，前 300 次免费）",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Spacer(Modifier.height(4.dp))
+                OutlinedTextField(
+                    value = audd,
+                    onValueChange = { audd = it },
+                    label = { Text("AudD API Token（可选）") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                TextButton(onClick = { openUrl(context, "https://dashboard.audd.io/") }) {
+                    Text("前往 audd.io 获取")
+                }
+
+                Spacer(Modifier.height(8.dp))
+                HorizontalDivider()
+
+                // ACRCloud
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "ACRCloud Access Key + Secret（免费注册试用）",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Spacer(Modifier.height(4.dp))
+                OutlinedTextField(
+                    value = acrHost,
+                    onValueChange = { acrHost = it },
+                    label = { Text("Host（如 identify-eu-west-1.acrcloud.com）") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(4.dp))
+                OutlinedTextField(
+                    value = acrKey,
+                    onValueChange = { acrKey = it },
+                    label = { Text("Access Key（可选）") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(4.dp))
+                OutlinedTextField(
+                    value = acrSecret,
+                    onValueChange = { acrSecret = it },
+                    label = { Text("Access Secret（可选）") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                TextButton(onClick = { openUrl(context, "https://console.acrcloud.com/") }) {
+                    Text("前往 ACRCloud 控制台")
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSave(value.trim()) }) { Text("保存") }
+            TextButton(onClick = {
+                onSave(
+                    RecognitionConfig(
+                        audioTagKey = audioTag.trim(),
+                        auddToken = audd.trim(),
+                        acrCloudHost = acrHost.trim().ifBlank { "identify-eu-west-1.acrcloud.com" },
+                        acrCloudAccessKey = acrKey.trim(),
+                        acrCloudAccessSecret = acrSecret.trim(),
+                    )
+                )
+            }) { Text("保存") }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("取消") }
@@ -964,9 +1039,26 @@ private fun SettingsDialog(token: String, onSave: (String) -> Unit, onDismiss: (
 
 /* ---------------- 工具函数 ---------------- */
 
-private fun loadToken(context: Context): String =
-    context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        .getString(KEY_TOKEN, "") ?: ""
+private fun loadConfig(context: Context): RecognitionConfig {
+    val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    return RecognitionConfig(
+        audioTagKey = p.getString(KEY_TOKEN, "") ?: "",
+        auddToken = p.getString(KEY_AUDD, "") ?: "",
+        acrCloudHost = p.getString(KEY_ACR_HOST, "") ?: "",
+        acrCloudAccessKey = p.getString(KEY_ACR_KEY, "") ?: "",
+        acrCloudAccessSecret = p.getString(KEY_ACR_SECRET, "") ?: "",
+    )
+}
+
+private fun saveConfig(context: Context, config: RecognitionConfig) {
+    context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+        .putString(KEY_TOKEN, config.audioTagKey)
+        .putString(KEY_AUDD, config.auddToken)
+        .putString(KEY_ACR_HOST, config.acrCloudHost)
+        .putString(KEY_ACR_KEY, config.acrCloudAccessKey)
+        .putString(KEY_ACR_SECRET, config.acrCloudAccessSecret)
+        .apply()
+}
 
 /** 请求把「听歌识曲」磁贴添加到快捷设置面板 */
 private fun addQuickTile(context: Context) {
@@ -989,13 +1081,6 @@ private fun addQuickTile(context: Context) {
             Toast.LENGTH_LONG
         ).show()
     }
-}
-
-private fun saveToken(context: Context, token: String) {
-    context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        .edit()
-        .putString(KEY_TOKEN, token)
-        .apply()
 }
 
 private fun loadFloatEnabled(context: Context): Boolean =
@@ -1037,7 +1122,7 @@ private fun shareResult(context: Context, result: RecognitionResult) {
 private suspend fun runRecognition(
     context: Context,
     recorder: AudioRecorder,
-    apiToken: String,
+    config: RecognitionConfig,
     onState: (UiState) -> Unit
 ) {
     onState(UiState.Recording)
@@ -1058,7 +1143,7 @@ private suspend fun runRecognition(
 
     onState(UiState.Recognizing)
     try {
-        val result = AudioTagClient.recognize(apiToken, audio)
+        val result = MultiRecognizer.recognize(audio, config)
         RecognitionHistory.add(context, result)
         onState(UiState.Success(result))
     } catch (e: Exception) {

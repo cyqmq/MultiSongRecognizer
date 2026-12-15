@@ -3,11 +3,12 @@
 > 一次录音，识别歌曲，**全网多平台一键跳转** —— 告别「识别不到 → 换一个 App 再识别」。
 
 将多家音乐平台的听歌识曲集中到同一个 App：识别出歌曲后，即可一键跳转到
-**Spotify / Apple Music / Deezer / YouTube / YouTube Music / 网易云音乐 / QQ音乐 / 酷狗音乐 / 哔哩哔哩** 等多个平台。
+**网易云音乐 / QQ音乐 / 酷狗音乐 / 咪咕音乐 / 酷我音乐 / Spotify / Apple Music / Deezer / YouTube / YouTube Music / 哔哩哔哩 / SoundCloud / Tidal / Amazon Music / Last.fm** 等 15 个平台。
 
 ## ✨ 功能特性
 
-- 🎯 **一次识别，全网跳转**：AudioTag 音频指纹识别，识别后自动生成各平台搜索/直达链接，未直连的平台自动跳转搜索页
+- 🎯 **一次识别，全网跳转**：多引擎链式识别（AudioTag → 网易云 → 酷狗 → Shazam → AudD → ACRCloud），命中即返回，未直连的平台自动跳转搜索页
+- 🔎 **免注册引擎**：网易云、酷狗、Shazam 免注册即可用；AudioTag / AudD / ACRCloud 按需配置（可选）
 - 🫧 **悬浮识曲**：在其他 App 上方显示可拖动的悬浮小球，随时识曲（录音脉冲动画、提前停止识别、长按退出）
 - 🧲 **自动吸附屏幕边缘**：拖动结束自动吸附左右边缘，并**记住小球最后位置**
 - ⚡ **快捷设置磁贴**：下拉快捷设置面板点一下，即可唤起/关闭悬浮小球（开关式）
@@ -21,7 +22,8 @@
 |---|---|
 | 语言 | Kotlin |
 | UI | Jetpack Compose (Material 3, Material You) |
-| 识别引擎 | AudioTag API（免费约 1000 首/月，无需信用卡） |
+| 识别引擎 | AudioTag、网易云、酷狗、Shazam、AudD、ACRCloud（多引擎链式，免注册引擎优先） |
+| 跳转平台 | 15 个（网易云/QQ/酷狗/咪咕/酷我/Spotify/Apple/Deezer/YouTube/YT Music/B站/SoundCloud/Tidal/Amazon/Last.fm） |
 | 悬浮窗 | 前台服务 + `TYPE_APPLICATION_OVERLAY` |
 | 磁贴 | `TileService` + `StatusBarManager.requestAddTileService` |
 | 构建 | Gradle 8.10.2 + AGP 8.7.3 + JDK 17 |
@@ -34,13 +36,15 @@
 
 ## 🚀 使用
 
-### 1. 配置 AudioTag API Key（免费）
-1. 打开 <https://audiotag.info/apisection> 注册账号（免费，每月约 1000 首识别，无需信用卡）
-2. 登录后在用户中心「API keys」标签页生成 Key
-3. 打开 App 右上角 **设置 ⚙️** → 粘贴保存
+### 1. 配置可选引擎凭据（全部免注册可用）
+- **AudioTag API Key**（免费，每月约 1000 首，无需信用卡）：<https://audiotag.info/apisection>
+- **AudD API Token**（免费注册，前 300 次免费）：<https://dashboard.audd.io/>
+- **ACRCloud Access Key/Secret/Host**（免费注册试用）：<https://console.acrcloud.com/>
+- 网易云 / 酷狗 / Shazam **免注册**，开箱即用
+- 打开 App 右上角 **设置 ⚙️** → 粘贴保存对应凭据（留空则跳过该引擎）
 
 ### 2. 主界面识别
-点击中间大按钮 → 录音 8 秒 → 自动识别 → 展示结果卡 + 各平台胶囊按钮，点一下跳转。
+点击中间大按钮 → 录音 8 秒 → 自动识别（多引擎链式）→ 展示结果卡 + 15 平台胶囊按钮，点一下跳转。
 
 ### 3. 悬浮识曲
 1. App 内打开「悬浮识曲」开关 → 授予**悬浮窗**权限 → 🎵 小球出现
@@ -74,13 +78,23 @@ app/src/main/java/com/multirecognize/app/
 ├── audio/
 │   └── AudioRecorder.kt         # 麦克风录音封装
 ├── recognition/
-│   └── AudioTagClient.kt        # AudioTag 识别 API 客户端
+│   ├── MultiRecognizer.kt       # 多引擎链式编排（6 引擎）
+│   ├── RecognitionConfig.kt     # 引擎配置（凭据/主机）
+│   ├── AudioUtil.kt             # 解码 + 重采样（8k/16k）
+│   ├── PlatformLinkResolver.kt  # 15 平台直链/搜索链解析
+│   ├── AudioTagClient.kt        # AudioTag 引擎
+│   ├── ShazamFingerprint.kt     # Shazam 指纹算法（Rust→Kotlin）
+│   ├── ShazamClient.kt          # Shazam 引擎
+│   ├── AuddClient.kt            # AudD 引擎
+│   ├── AcrCloudClient.kt        # ACRCloud 引擎
+│   ├── netease/                 # 网易云引擎（指纹+客户端）
+│   └── kugou/                   # 酷狗引擎
 ├── service/
 │   ├── FloatingRecognizeService.kt  # 悬浮识曲服务（气泡/面板/吸附/定位）
 │   └── RecognizeTileService.kt      # 快捷设置磁贴（开关式）
 └── ui/
     ├── Theme.kt                 # Material You 深色主题
-    └── RecognizerApp.kt         # 主界面（仪表盘/结果/历史/悬浮开关）
+    └── RecognizerApp.kt         # 主界面（仪表盘/结果/历史/悬浮开关/设置）
 ```
 
 ## 📄 License

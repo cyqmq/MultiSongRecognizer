@@ -36,7 +36,8 @@ import com.multirecognize.app.audio.AudioRecorder
 import com.multirecognize.app.data.PlatformLink
 import com.multirecognize.app.data.RecognitionHistory
 import com.multirecognize.app.data.RecognitionResult
-import com.multirecognize.app.recognition.AudioTagClient
+import com.multirecognize.app.recognition.MultiRecognizer
+import com.multirecognize.app.recognition.RecognitionConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -327,11 +328,6 @@ class FloatingRecognizeService : Service() {
     /* ---------------- 录音 & 识别 ---------------- */
 
     private fun startRecording() {
-        val token = prefs.getString("audiotag_api_key", "") ?: ""
-        if (token.isBlank()) {
-            showPanel(null, "请先在 App 内配置 AudioTag API Key", emptyList())
-            return
-        }
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
             != PackageManager.PERMISSION_GRANTED
         ) {
@@ -354,7 +350,7 @@ class FloatingRecognizeService : Service() {
                 bubbleText?.text = i.toString()
                 delay(1000)
             }
-            finalizeRecording(token)
+            finalizeRecording(buildConfig())
         }
     }
 
@@ -362,11 +358,20 @@ class FloatingRecognizeService : Service() {
     private fun stopAndRecognize() {
         recordJob?.cancel()
         recordJob = null
-        finalizeRecording(prefs.getString("audiotag_api_key", "") ?: "")
+        finalizeRecording(buildConfig())
     }
 
+    /** 读取所有识别引擎的配置。 */
+    private fun buildConfig(): RecognitionConfig = RecognitionConfig(
+        audioTagKey = prefs.getString("audiotag_api_key", "") ?: "",
+        auddToken = prefs.getString("audd_api_token", "") ?: "",
+        acrCloudHost = prefs.getString("acrcloud_host", "") ?: "",
+        acrCloudAccessKey = prefs.getString("acrcloud_access_key", "") ?: "",
+        acrCloudAccessSecret = prefs.getString("acrcloud_access_secret", "") ?: "",
+    )
+
     /** 停止录音并上传识别 */
-    private fun finalizeRecording(token: String) {
+    private fun finalizeRecording(config: RecognitionConfig) {
         val r = recorder ?: return
         recorder = null
         resetBubble()
@@ -382,7 +387,7 @@ class FloatingRecognizeService : Service() {
         showPanel(null, "正在识别…", emptyList())
         scope.launch {
             try {
-                val result = AudioTagClient.recognize(token, audio)
+                val result = MultiRecognizer.recognize(audio, config)
                 RecognitionHistory.add(this@FloatingRecognizeService, result)
                 showPanel(result, null, result.platforms)
             } catch (e: Exception) {
