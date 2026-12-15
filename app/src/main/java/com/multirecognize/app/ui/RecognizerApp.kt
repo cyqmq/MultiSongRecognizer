@@ -93,7 +93,7 @@ import com.multirecognize.app.data.HistoryEntry
 import com.multirecognize.app.data.PlatformLink
 import com.multirecognize.app.data.RecognitionHistory
 import com.multirecognize.app.data.RecognitionResult
-import com.multirecognize.app.recognition.AuddClient
+import com.multirecognize.app.recognition.AudioTagClient
 import com.multirecognize.app.service.FloatingRecognizeService
 import com.multirecognize.app.service.RecognizeTileService
 import kotlinx.coroutines.delay
@@ -126,7 +126,7 @@ private val dashboardPlatforms = listOf(
 )
 
 private const val PREFS = "multi_song_prefs"
-private const val KEY_TOKEN = "api_token"
+private const val KEY_TOKEN = "audiotag_api_key"
 private const val KEY_FLOAT = "float_enabled"
 private const val RECORD_SECONDS = 8
 
@@ -334,7 +334,7 @@ fun RecognizerApp() {
 
             Spacer(Modifier.height(8.dp))
             Text(
-                "识别服务：AudD · 免费 200 次/月",
+                "识别服务：AudioTag · 免费约 1000 首/月",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.fillMaxWidth(),
@@ -427,7 +427,7 @@ private fun HeroCard(
                         )
                         Spacer(Modifier.width(10.dp))
                         Text(
-                            "尚未配置 AudD Token，点击去设置",
+                            "尚未配置 AudioTag API Key，点击去设置",
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
                             style = MaterialTheme.typography.bodyMedium
                         )
@@ -932,24 +932,24 @@ private fun SettingsDialog(token: String, onSave: (String) -> Unit, onDismiss: (
         text = {
             Column {
                 Text(
-                    "配置 AudD API Token（免费注册，每月 200 次识别）。获取步骤：",
+                    "配置 AudioTag API Key（免费注册，每月约 1000 首识别，无需信用卡）。获取步骤：",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall
                 )
                 Spacer(Modifier.height(4.dp))
-                Text("1. 打开 audd.io 并注册账号", style = MaterialTheme.typography.bodySmall)
-                Text("2. 在个人中心复制 API Token", style = MaterialTheme.typography.bodySmall)
+                Text("1. 打开 audiotag.info 并注册账号", style = MaterialTheme.typography.bodySmall)
+                Text("2. 在用户中心「API keys」生成 Key", style = MaterialTheme.typography.bodySmall)
                 Spacer(Modifier.height(12.dp))
                 OutlinedTextField(
                     value = value,
                     onValueChange = { value = it },
-                    label = { Text("API Token") },
+                    label = { Text("API Key") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(Modifier.height(8.dp))
-                TextButton(onClick = { openUrl(context, "https://audd.io/") }) {
-                    Text("前往 audd.io 获取")
+                TextButton(onClick = { openUrl(context, "https://audiotag.info/apisection") }) {
+                    Text("前往 audiotag.info 获取")
                 }
             }
         },
@@ -1058,7 +1058,7 @@ private suspend fun runRecognition(
 
     onState(UiState.Recognizing)
     try {
-        val result = AuddClient.recognize(apiToken, audio)
+        val result = AudioTagClient.recognize(apiToken, audio)
         RecognitionHistory.add(context, result)
         onState(UiState.Success(result))
     } catch (e: Exception) {
