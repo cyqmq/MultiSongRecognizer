@@ -13,6 +13,14 @@ import android.widget.Toast
 import android.app.StatusBarManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -119,11 +127,18 @@ private val dashboardPlatforms = listOf(
     PlatformInfo("网易云音乐", "https://music.163.com", 0xFFC20C0C),
     PlatformInfo("QQ音乐", "https://y.qq.com", 0xFF31C27C),
     PlatformInfo("酷狗音乐", "https://www.kugou.com", 0xFF2B67C8),
-    PlatformInfo("哔哩哔哩", "https://www.bilibili.com", 0xFFFB7299),
-    PlatformInfo("Spotify", "https://open.spotify.com", 0xFF1DB954),
-    PlatformInfo("Apple Music", "https://music.apple.com", 0xFFFA243C),
     PlatformInfo("Deezer", "https://www.deezer.com", 0xFFA238FF),
-    PlatformInfo("YouTube Music", "https://music.youtube.com", 0xFFFF0000)
+    PlatformInfo("Apple Music", "https://music.apple.com", 0xFFFA243C),
+    PlatformInfo("YouTube", "https://www.youtube.com", 0xFFFF0000),
+    PlatformInfo("YouTube Music", "https://music.youtube.com", 0xFFFF0000),
+    PlatformInfo("Spotify", "https://open.spotify.com", 0xFF1DB954),
+    PlatformInfo("哔哩哔哩", "https://www.bilibili.com", 0xFFFB7299),
+    PlatformInfo("咪咕音乐", "https://music.migu.cn", 0xFFFF6A00),
+    PlatformInfo("酷我音乐", "https://www.kuwo.cn", 0xFF1BA2F0),
+    PlatformInfo("SoundCloud", "https://soundcloud.com", 0xFFFF5500),
+    PlatformInfo("Tidal", "https://tidal.com", 0xFF00B5E0),
+    PlatformInfo("Amazon Music", "https://music.amazon.com", 0xFF25D1DA),
+    PlatformInfo("Last.fm", "https://www.last.fm", 0xFFD51007)
 )
 
 private const val PREFS = "multi_song_prefs"
@@ -310,12 +325,20 @@ fun RecognizerApp() {
                 onToggle = onToggleFloat
             )
 
-            // 识别结果
-            (state as? UiState.Success)?.let { s ->
-                ResultCard(result = s.result, onRetry = onRecognizeClick)
-            }
-            (state as? UiState.Error)?.let { e ->
-                ErrorCard(message = e.message, onRetry = onRecognizeClick)
+            // 识别结果 / 错误（带过渡动画）
+            AnimatedContent(
+                targetState = state,
+                transitionSpec = {
+                    (fadeIn(tween(220)) + slideInVertically(tween(220)) { it / 3 })
+                        .togetherWith(fadeOut(tween(140)) + slideOutVertically(tween(140)) { it / 3 })
+                },
+                label = "resultArea"
+            ) { s ->
+                when (s) {
+                    is UiState.Success -> ResultCard(result = s.result, onRetry = onRecognizeClick)
+                    is UiState.Error -> ErrorCard(message = s.message, onRetry = onRecognizeClick)
+                    else -> Unit
+                }
             }
 
             // 识别历史
@@ -336,14 +359,22 @@ fun RecognizerApp() {
             SectionTitle("音乐平台")
             PlatformDashboard(dashboardPlatforms)
 
-            Spacer(Modifier.height(8.dp))
-            Text(
-                "识别服务：AudioTag · 网易云 · 酷狗 · Shazam · AudD · ACRCloud（免注册引擎无需配置）",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.fillMaxWidth(),
-                textAlign = TextAlign.Center
-            )
+            Spacer(Modifier.height(4.dp))
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    "识别链：AudioTag → 网易云 → 酷狗 → Shazam → AudD → ACRCloud",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                )
+            }
             Spacer(Modifier.height(8.dp))
         }
     }
@@ -381,6 +412,22 @@ private fun HeroCard(
                 .fillMaxWidth()
                 .padding(vertical = 28.dp, horizontal = 20.dp)
         ) {
+            // 顶部渐变强调条（M3 Tonal accent）
+            Box(
+                modifier = Modifier
+                    .width(44.dp)
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(
+                                MaterialTheme.colorScheme.primary,
+                                MaterialTheme.colorScheme.tertiary
+                            )
+                        )
+                    )
+            )
+            Spacer(Modifier.height(14.dp))
             Text(
                 "听歌识曲",
                 style = MaterialTheme.typography.labelLarge,
@@ -389,10 +436,20 @@ private fun HeroCard(
             )
             Spacer(Modifier.height(20.dp))
 
-            when (state) {
-                UiState.Recording -> RecordingButton(recordSeconds)
-                UiState.Recognizing -> RecognizingIndicator()
-                else -> BigMicButton(onClick = onRecognize)
+            // 麦克风按钮状态切换（带缩放 + 淡入淡出）
+            AnimatedContent(
+                targetState = state,
+                transitionSpec = {
+                    (fadeIn(tween(200)) + scaleIn(initialScale = 0.9f, animationSpec = tween(200)))
+                        .togetherWith(fadeOut(tween(120)) + scaleOut(targetScale = 0.9f, animationSpec = tween(120)))
+                },
+                label = "micButtonState"
+            ) { s ->
+                when (s) {
+                    UiState.Recording -> RecordingButton(recordSeconds)
+                    UiState.Recognizing -> RecognizingIndicator()
+                    else -> BigMicButton(onClick = onRecognize)
+                }
             }
 
             Spacer(Modifier.height(20.dp))
@@ -713,23 +770,23 @@ private fun PlatformDashboard(platforms: List<PlatformInfo>) {
     }
 }
 
-/** 平台入口柔和色调卡片 */
+/** 平台入口柔和色调卡片（紧凑网格） */
 @Composable
 private fun PlatformTile(info: PlatformInfo, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     Surface(
         onClick = { openUrl(context, info.url) },
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = modifier
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp)
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .size(40.dp)
+                    .size(34.dp)
                     .clip(CircleShape)
                     .background(Color(info.color)),
                 contentAlignment = Alignment.Center
@@ -738,20 +795,22 @@ private fun PlatformTile(info: PlatformInfo, modifier: Modifier = Modifier) {
                     info.name.take(1),
                     color = Color.White,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp
+                    fontSize = 14.sp
                 )
             }
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(10.dp))
             Text(
                 info.name,
                 fontWeight = FontWeight.SemiBold,
-                fontSize = 14.sp,
+                fontSize = 13.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
             Icon(
                 Icons.Default.ChevronRight, null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(18.dp)
+                modifier = Modifier.size(16.dp)
             )
         }
     }
@@ -833,6 +892,11 @@ private fun HistoryCard(entry: HistoryEntry, onOpen: () -> Unit, onDelete: () ->
                     overflow = TextOverflow.Ellipsis
                 )
             }
+            Icon(
+                Icons.Default.ChevronRight, null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp)
+            )
             IconButton(onClick = onDelete) {
                 Icon(
                     Icons.Default.Delete, contentDescription = "删除",

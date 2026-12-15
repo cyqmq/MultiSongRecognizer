@@ -455,13 +455,32 @@ class FloatingRecognizeService : Service() {
         }
         root.addView(statusText)
 
-        // 平台按钮
+        // 平台按钮（2 列网格，避免 15 个竖排太长）
         val platformsBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, dp(4), 0, 0)
         }
-        platforms.forEach { link ->
-            platformsBox.addView(platformButton(link))
+        platforms.chunked(2).forEach { rowLinks ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                val lp = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+                lp.topMargin = dp(6)
+                layoutParams = lp
+            }
+            rowLinks.forEach { link ->
+                val btn = platformButton(link)
+                if (row.childCount > 0) {
+                    (btn.layoutParams as LinearLayout.LayoutParams).marginStart = dp(8)
+                }
+                row.addView(btn)
+            }
+            if (rowLinks.size == 1) {
+                row.addView(View(this), LinearLayout.LayoutParams(0, 0, 1f))
+            }
+            platformsBox.addView(row)
         }
         root.addView(platformsBox)
 
@@ -487,7 +506,17 @@ class FloatingRecognizeService : Service() {
             y = dp(120)
         }
         root.setOnTouchListener { _, event -> handleDrag(event, params, root) }
+        root.alpha = 0f
+        root.scaleX = 0.94f
+        root.scaleY = 0.94f
         windowManager.addView(root, params)
+        root.animate()
+            .alpha(1f)
+            .scaleX(1f)
+            .scaleY(1f)
+            .setDuration(180)
+            .setInterpolator(DecelerateInterpolator())
+            .start()
         panel = root
     }
 
@@ -511,20 +540,21 @@ class FloatingRecognizeService : Service() {
     private fun platformButton(link: PlatformLink): TextView {
         val tv = TextView(this).apply {
             text = "● ${link.name}"
-            textSize = 14f
+            textSize = 13f
             setTextColor(0xFFE5DFFF.toInt())
-            setPadding(dp(14), dp(11), dp(14), dp(11))
+            setPadding(dp(10), dp(9), dp(10), dp(9))
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(14).toFloat()
+                cornerRadius = dp(12).toFloat()
                 setColor(0xFF49436B.toInt())
             }
-            val lp = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
+            layoutParams = LinearLayout.LayoutParams(
+                0,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                1f
             )
-            lp.topMargin = dp(6)
-            layoutParams = lp
             setOnClickListener {
                 try {
                     val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(link.url))
