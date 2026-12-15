@@ -527,7 +527,9 @@ class FloatingRecognizeService : Service() {
             layoutParams = lp
             setOnClickListener {
                 try {
-                    startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(link.url)))
+                    val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(link.url))
+                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    startActivity(intent)
                 } catch (_: Exception) {
                 }
             }
