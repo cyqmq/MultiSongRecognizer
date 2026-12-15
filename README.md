@@ -7,7 +7,7 @@
 
 ## ✨ 功能特性
 
-- 🎯 **一次识别，全网跳转**：AudD 音频指纹识别，直接给出多平台链接；未直连的平台自动跳转搜索页
+- 🎯 **一次识别，全网跳转**：AudioTag 音频指纹识别，识别后自动生成各平台搜索/直达链接，未直连的平台自动跳转搜索页
 - 🫧 **悬浮识曲**：在其他 App 上方显示可拖动的悬浮小球，随时识曲（录音脉冲动画、提前停止识别、长按退出）
 - 🧲 **自动吸附屏幕边缘**：拖动结束自动吸附左右边缘，并**记住小球最后位置**
 - ⚡ **快捷设置磁贴**：下拉快捷设置面板点一下，即可唤起/关闭悬浮小球（开关式）
@@ -21,7 +21,7 @@
 |---|---|
 | 语言 | Kotlin |
 | UI | Jetpack Compose (Material 3, Material You) |
-| 识别引擎 | AudD API（免费 200 次/月） |
+| 识别引擎 | AudioTag API（免费约 1000 首/月，无需信用卡） |
 | 悬浮窗 | 前台服务 + `TYPE_APPLICATION_OVERLAY` |
 | 磁贴 | `TileService` + `StatusBarManager.requestAddTileService` |
 | 构建 | Gradle 8.10.2 + AGP 8.7.3 + JDK 17 |
@@ -34,9 +34,9 @@
 
 ## 🚀 使用
 
-### 1. 配置 AudD Token（免费）
-1. 打开 <https://audd.io/> 注册账号（免费，每月 200 次识别）
-2. 在个人中心复制 `api_token`
+### 1. 配置 AudioTag API Key（免费）
+1. 打开 <https://audiotag.info/apisection> 注册账号（免费，每月约 1000 首识别，无需信用卡）
+2. 登录后在用户中心「API keys」标签页生成 Key
 3. 打开 App 右上角 **设置 ⚙️** → 粘贴保存
 
 ### 2. 主界面识别
@@ -74,7 +74,7 @@ app/src/main/java/com/multirecognize/app/
 ├── audio/
 │   └── AudioRecorder.kt         # 麦克风录音封装
 ├── recognition/
-│   └── AuddClient.kt            # AudD 识别 API 客户端
+│   └── AudioTagClient.kt        # AudioTag 识别 API 客户端
 ├── service/
 │   ├── FloatingRecognizeService.kt  # 悬浮识曲服务（气泡/面板/吸附/定位）
 │   └── RecognizeTileService.kt      # 快捷设置磁贴（开关式）
