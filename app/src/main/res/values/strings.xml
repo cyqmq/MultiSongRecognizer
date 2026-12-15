@@ -1,0 +1,8 @@
+<resources>
+    <string name="app_name">多平台听歌识曲</string>
+    <string name="recognize">开始识别</string>
+    <string name="recording">正在聆听…</string>
+    <string name="recognizing">正在识别…</string>
+    <string name="retry">再试一次</string>
+    <string name="settings">设置</string>
+</resources>
