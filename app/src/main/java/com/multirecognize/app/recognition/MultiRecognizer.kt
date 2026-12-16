@@ -4,6 +4,9 @@ import android.content.Context
 import com.multirecognize.app.data.RecognitionResult
 import com.multirecognize.app.recognition.kugou.KugouRecognizer
 import com.multirecognize.app.recognition.netease.NeteaseRecognizer
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import java.io.File
 
 /**
@@ -34,29 +37,42 @@ object MultiRecognizer {
                 null
             }
 
-        // 1. AudioTag（需配置 API Key）
-        if (config.audioTagKey.isNotBlank()) {
-            run { AudioTagClient.recognize(config.audioTagKey, audioFile) }?.let {
-                return it.resolveLinks(context)
+        // 构建启用引擎列表（按优先级顺序：AudioTag → 网易云 → 酷狗 → Shazam → AudD → ACRCloud）
+        // 未配置必要凭据的引擎自动跳过。
+        val engines = buildList<suspend () -> RecognitionResult> {
+            if (config.enableAudioTag && config.audioTagKey.isNotBlank())
+                add { AudioTagClient.recognize(config.audioTagKey, audioFile) }
+            if (config.enableNetease)
+                add { NeteaseRecognizer.recognize(audioFile) }
+            if (config.enableKugou)
+                add { KugouRecognizer.recognize(audioFile) }
+            if (config.enableShazam)
+                add { ShazamClient.recognize(audioFile) }
+            if (config.enableAudd && config.auddToken.isNotBlank())
+                add { AuddClient.recognize(config.auddToken, audioFile) }
+            if (config.enableAcrCloud && config.acrCloudAccessKey.isNotBlank())
+                add { AcrCloudClient.recognize(config.acrCloudHost, config.acrCloudAccessKey, config.acrCloudAccessSecret, audioFile) }
+        }
+        if (engines.isEmpty()) {
+            throw RecognitionException("所有引擎均已关闭，请到设置中开启至少一个")
+        }
+
+        val result = if (config.parallelMode) {
+            // 并行：全部同时发请求，按引擎优先级取第一个成功（总时长 ≈ 最慢引擎）
+            coroutineScope {
+                engines.map { async { run(it) } }.awaitAll().firstNotNullOfOrNull { it }
             }
-        }
-        // 2. 网易云兜底（免注册）
-        run { NeteaseRecognizer.recognize(audioFile) }?.let { return it.resolveLinks(context) }
-        // 3. 酷狗兜底（免注册）
-        run { KugouRecognizer.recognize(audioFile) }?.let { return it.resolveLinks(context) }
-        // 4. Shazam（免注册、全球）
-        run { ShazamClient.recognize(audioFile) }?.let { return it.resolveLinks(context) }
-        // 5. AudD（需 API Token）
-        if (config.auddToken.isNotBlank()) {
-            run { AuddClient.recognize(config.auddToken, audioFile) }?.let {
-                return it.resolveLinks(context)
+        } else {
+            // 顺序：命中即返回（总时长 = 各引擎之和，但通常第一个就命中）
+            var hit: RecognitionResult? = null
+            for (engine in engines) {
+                hit = run(engine)
+                if (hit != null) break
             }
+            hit
         }
-        // 6. ACRCloud（需 Access Key/Secret）
-        if (config.acrCloudAccessKey.isNotBlank()) {
-            run { AcrCloudClient.recognize(config.acrCloudHost, config.acrCloudAccessKey, config.acrCloudAccessSecret, audioFile) }
-                ?.let { return it.resolveLinks(context) }
-        }
+
+        result?.let { return it.resolveLinks(context) }
 
         throw firstError ?: RecognitionException("未能识别出歌曲，请再试一次")
     }

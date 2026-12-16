@@ -368,6 +368,13 @@ class FloatingRecognizeService : Service() {
         acrCloudHost = prefs.getString("acrcloud_host", "") ?: "",
         acrCloudAccessKey = prefs.getString("acrcloud_access_key", "") ?: "",
         acrCloudAccessSecret = prefs.getString("acrcloud_access_secret", "") ?: "",
+        enableAudioTag = prefs.getBoolean("enable_audiotag", true),
+        enableNetease = prefs.getBoolean("enable_netease", true),
+        enableKugou = prefs.getBoolean("enable_kugou", true),
+        enableShazam = prefs.getBoolean("enable_shazam", true),
+        enableAudd = prefs.getBoolean("enable_audd", true),
+        enableAcrCloud = prefs.getBoolean("enable_acrcloud", true),
+        parallelMode = prefs.getBoolean("parallel_mode", false),
     )
 
     /** 停止录音并上传识别 */

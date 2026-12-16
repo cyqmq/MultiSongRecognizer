@@ -147,6 +147,13 @@ private const val KEY_AUDD = "audd_api_token"
 private const val KEY_ACR_HOST = "acrcloud_host"
 private const val KEY_ACR_KEY = "acrcloud_access_key"
 private const val KEY_ACR_SECRET = "acrcloud_access_secret"
+private const val KEY_EN_AUDIOTAG = "enable_audiotag"
+private const val KEY_EN_NETEASE = "enable_netease"
+private const val KEY_EN_KUGOU = "enable_kugou"
+private const val KEY_EN_SHAZAM = "enable_shazam"
+private const val KEY_EN_AUDD = "enable_audd"
+private const val KEY_EN_ACRCLOUD = "enable_acrcloud"
+private const val KEY_PARALLEL = "parallel_mode"
 private const val KEY_FLOAT = "float_enabled"
 private const val RECORD_SECONDS = 8
 
@@ -996,6 +1003,13 @@ private fun SettingsDialog(config: RecognitionConfig, onSave: (RecognitionConfig
     var acrHost by remember { mutableStateOf(config.acrCloudHost) }
     var acrKey by remember { mutableStateOf(config.acrCloudAccessKey) }
     var acrSecret by remember { mutableStateOf(config.acrCloudAccessSecret) }
+    var enableAudioTag by remember { mutableStateOf(config.enableAudioTag) }
+    var enableNetease by remember { mutableStateOf(config.enableNetease) }
+    var enableKugou by remember { mutableStateOf(config.enableKugou) }
+    var enableShazam by remember { mutableStateOf(config.enableShazam) }
+    var enableAudd by remember { mutableStateOf(config.enableAudd) }
+    var enableAcrCloud by remember { mutableStateOf(config.enableAcrCloud) }
+    var parallelMode by remember { mutableStateOf(config.parallelMode) }
     val context = LocalContext.current
 
     AlertDialog(
@@ -1003,6 +1017,50 @@ private fun SettingsDialog(config: RecognitionConfig, onSave: (RecognitionConfig
         title = { Text("识别引擎设置") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
+                // 识别方式
+                Text(
+                    "识别方式",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(Modifier.height(4.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("并行识别", fontWeight = FontWeight.Medium)
+                        Text(
+                            "同时运行所有引擎（更快）；关闭 = 顺序命中即返回",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(checked = parallelMode, onCheckedChange = { parallelMode = it })
+                }
+                Spacer(Modifier.height(8.dp))
+                HorizontalDivider()
+                Spacer(Modifier.height(8.dp))
+
+                // 识别引擎开关
+                Text(
+                    "识别引擎",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(Modifier.height(4.dp))
+                EngineToggle("AudioTag（需 Key）", enableAudioTag) { enableAudioTag = it }
+                EngineToggle("网易云（免注册）", enableNetease) { enableNetease = it }
+                EngineToggle("酷狗（免注册）", enableKugou) { enableKugou = it }
+                EngineToggle("Shazam（免注册）", enableShazam) { enableShazam = it }
+                EngineToggle("AudD（需 Token）", enableAudd) { enableAudd = it }
+                EngineToggle("ACRCloud（需 Key）", enableAcrCloud) { enableAcrCloud = it }
+                Spacer(Modifier.height(8.dp))
+                HorizontalDivider()
+                Spacer(Modifier.height(8.dp))
+
                 // AudioTag
                 Text(
                     "AudioTag API Key（免费注册，每月约 1000 首识别，无需信用卡）",
@@ -1091,6 +1149,13 @@ private fun SettingsDialog(config: RecognitionConfig, onSave: (RecognitionConfig
                         acrCloudHost = acrHost.trim().ifBlank { "identify-eu-west-1.acrcloud.com" },
                         acrCloudAccessKey = acrKey.trim(),
                         acrCloudAccessSecret = acrSecret.trim(),
+                        enableAudioTag = enableAudioTag,
+                        enableNetease = enableNetease,
+                        enableKugou = enableKugou,
+                        enableShazam = enableShazam,
+                        enableAudd = enableAudd,
+                        enableAcrCloud = enableAcrCloud,
+                        parallelMode = parallelMode,
                     )
                 )
             }) { Text("保存") }
@@ -1099,6 +1164,22 @@ private fun SettingsDialog(config: RecognitionConfig, onSave: (RecognitionConfig
             TextButton(onClick = onDismiss) { Text("取消") }
         }
     )
+}
+
+/** 单个识别引擎开关行 */
+@Composable
+private fun EngineToggle(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.weight(1f)
+        )
+        Switch(checked = checked, onCheckedChange = onChange)
+    }
 }
 
 /* ---------------- 工具函数 ---------------- */
@@ -1111,6 +1192,13 @@ private fun loadConfig(context: Context): RecognitionConfig {
         acrCloudHost = p.getString(KEY_ACR_HOST, "") ?: "",
         acrCloudAccessKey = p.getString(KEY_ACR_KEY, "") ?: "",
         acrCloudAccessSecret = p.getString(KEY_ACR_SECRET, "") ?: "",
+        enableAudioTag = p.getBoolean(KEY_EN_AUDIOTAG, true),
+        enableNetease = p.getBoolean(KEY_EN_NETEASE, true),
+        enableKugou = p.getBoolean(KEY_EN_KUGOU, true),
+        enableShazam = p.getBoolean(KEY_EN_SHAZAM, true),
+        enableAudd = p.getBoolean(KEY_EN_AUDD, true),
+        enableAcrCloud = p.getBoolean(KEY_EN_ACRCLOUD, true),
+        parallelMode = p.getBoolean(KEY_PARALLEL, false),
     )
 }
 
@@ -1121,6 +1209,13 @@ private fun saveConfig(context: Context, config: RecognitionConfig) {
         .putString(KEY_ACR_HOST, config.acrCloudHost)
         .putString(KEY_ACR_KEY, config.acrCloudAccessKey)
         .putString(KEY_ACR_SECRET, config.acrCloudAccessSecret)
+        .putBoolean(KEY_EN_AUDIOTAG, config.enableAudioTag)
+        .putBoolean(KEY_EN_NETEASE, config.enableNetease)
+        .putBoolean(KEY_EN_KUGOU, config.enableKugou)
+        .putBoolean(KEY_EN_SHAZAM, config.enableShazam)
+        .putBoolean(KEY_EN_AUDD, config.enableAudd)
+        .putBoolean(KEY_EN_ACRCLOUD, config.enableAcrCloud)
+        .putBoolean(KEY_PARALLEL, config.parallelMode)
         .apply()
 }
 
