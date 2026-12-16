@@ -21,6 +21,7 @@ import android.os.IBinder
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
@@ -102,6 +103,10 @@ class FloatingRecognizeService : Service() {
     private var dragTouchX = 0f
     private var dragTouchY = 0f
     private var dragMoved = false
+
+    /** 系统触摸阈值（用于区分点击与拖动）。 */
+    private val touchSlop: Int
+        get() = ViewConfiguration.get(this).scaledTouchSlop
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -259,7 +264,7 @@ class FloatingRecognizeService : Service() {
         bubbleText?.background = bubbleGradient()
     }
 
-    /** 统一处理拖动 + 点击（区分 tap 与 drag，并限制在屏幕内） */
+    /** 统一处理拖动 + 点击（区分 tap 与 drag，并限制在屏幕内）。 */
     private fun handleDrag(event: MotionEvent, params: WindowManager.LayoutParams, view: View): Boolean {
         when (event.action) {
             MotionEvent.ACTION_DOWN -> {
@@ -268,24 +273,42 @@ class FloatingRecognizeService : Service() {
                 dragTouchX = event.rawX
                 dragTouchY = event.rawY
                 dragMoved = false
+                // 按压反馈（仅气泡，面板不缩放）
+                if (view === bubble) {
+                    view.animate().scaleX(0.88f).scaleY(0.88f).setDuration(80).start()
+                }
             }
             MotionEvent.ACTION_MOVE -> {
                 val dx = (event.rawX - dragTouchX).toInt()
                 val dy = (event.rawY - dragTouchY).toInt()
-                if (kotlin.math.abs(dx) > 6 || kotlin.math.abs(dy) > 6) dragMoved = true
-                val vw = if (view.width > 0) view.width else params.width
-                val vh = if (view.height > 0) view.height else params.height
-                params.x = (dragInitialX + dx).coerceIn(0, max(0, screenWidth() - vw))
-                params.y = (dragInitialY + dy).coerceIn(0, max(0, screenHeight() - vh))
-                try {
-                    windowManager.updateViewLayout(view, params)
-                } catch (_: Exception) {
+                // 用系统触摸阈值判定拖动，避免点击误判
+                if (!dragMoved && (kotlin.math.abs(dx) > touchSlop || kotlin.math.abs(dy) > touchSlop)) {
+                    dragMoved = true
+                }
+                if (dragMoved) {
+                    val vw = if (view.width > 0) view.width else params.width
+                    val vh = if (view.height > 0) view.height else params.height
+                    params.x = (dragInitialX + dx).coerceIn(0, max(0, screenWidth() - vw))
+                    params.y = (dragInitialY + dy).coerceIn(0, max(0, screenHeight() - vh))
+                    try {
+                        windowManager.updateViewLayout(view, params)
+                    } catch (_: Exception) {
+                    }
                 }
             }
             MotionEvent.ACTION_UP -> {
-                // 拖动结束 → 自动吸附屏幕边缘并记录位置
+                if (view === bubble) {
+                    view.animate().scaleX(1f).scaleY(1f).setDuration(100).start()
+                }
                 if (dragMoved) {
+                    // 拖动结束 → 自动吸附屏幕边缘并记录位置；消费事件避免误触点击
                     snapToEdge(params, view)
+                    return true
+                }
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                if (view === bubble) {
+                    view.animate().scaleX(1f).scaleY(1f).setDuration(100).start()
                 }
             }
         }
@@ -525,11 +548,14 @@ class FloatingRecognizeService : Service() {
             .setInterpolator(DecelerateInterpolator())
             .start()
         panel = root
+        // 面板在上层，弱化小球，但仍可点它收起
+        bubble?.alpha = 0.5f
     }
 
     private fun hidePanel() {
         removeView(panel)
         panel = null
+        bubble?.alpha = 1f
     }
 
     /** 面板顶部小按钮 */
