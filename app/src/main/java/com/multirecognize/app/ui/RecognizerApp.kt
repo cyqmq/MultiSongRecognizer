@@ -21,12 +21,15 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -46,19 +49,22 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Cloud
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.MusicOff
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -70,8 +76,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -87,7 +91,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -284,26 +288,42 @@ fun RecognizerApp() {
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text("多平台听歌识曲", fontWeight = FontWeight.Bold)
-                        Text(
-                            "识别一次 · 全网跳转",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+            // 顶部品牌栏：左品牌名 + 副标题，右圆形设置按钮
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 12.dp)
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        "多平台听歌识曲",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        "识别每一段旋律",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                // 设置按钮（圆形容器，满足触控目标）
+                Surface(
+                    onClick = { showSettings = true },
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.size(44.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            Icons.Rounded.Settings, contentDescription = "设置",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(22.dp)
                         )
                     }
-                },
-                actions = {
-                    IconButton(onClick = { showSettings = true }) {
-                        Icon(Icons.Default.Settings, contentDescription = "设置")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
-                )
-            )
+                }
+            }
         },
         containerColor = MaterialTheme.colorScheme.background
     ) { padding ->
@@ -313,12 +333,10 @@ fun RecognizerApp() {
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(22.dp)
         ) {
-            Spacer(Modifier.height(4.dp))
-
-            // Hero 识别卡
-            HeroCard(
+            // 1. 核心识曲卡（视觉中心）
+            NowListeningCard(
                 state = state,
                 recordSeconds = recordSeconds,
                 hasToken = recogConfig.audioTagKey.isNotBlank(),
@@ -326,13 +344,13 @@ fun RecognizerApp() {
                 onOpenSettings = { showSettings = true }
             )
 
-            // 悬浮识曲开关
-            FloatingSection(
+            // 2. 快捷识别卡（悬浮识曲）
+            QuickFloatCard(
                 enabled = floatRunning,
                 onToggle = onToggleFloat
             )
 
-            // 识别结果 / 错误（带过渡动画）
+            // 3. 识别结果 / 错误（带过渡动画）
             AnimatedContent(
                 targetState = state,
                 transitionSpec = {
@@ -348,9 +366,11 @@ fun RecognizerApp() {
                 }
             }
 
-            // 识别历史
-            if (history.isNotEmpty()) {
-                SectionTitle("识别历史")
+            // 4. 最近识别（空状态 / 列表）
+            SectionTitle("最近识别")
+            if (history.isEmpty()) {
+                EmptyState(onRecognize = onRecognizeClick)
+            } else {
                 HistorySection(
                     entries = history,
                     onOpen = { entry -> state = UiState.Success(entry.result) },
@@ -362,27 +382,14 @@ fun RecognizerApp() {
                 )
             }
 
-            // 平台仪表盘
-            SectionTitle("音乐平台")
+            // 5. 音乐平台（双列 Tonal Grid）
+            SectionTitle("音乐平台", "${dashboardPlatforms.size} 个平台")
             PlatformDashboard(dashboardPlatforms)
 
-            Spacer(Modifier.height(4.dp))
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    "识别链：AudioTag → 网易云 → 酷狗 → Shazam → AudD → ACRCloud",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp)
-                )
-            }
-            Spacer(Modifier.height(8.dp))
+            // 6. 底部辅助信息
+            Spacer(Modifier.height(2.dp))
+            ServiceInfoCard()
+            Spacer(Modifier.height(6.dp))
         }
     }
 
@@ -399,10 +406,10 @@ fun RecognizerApp() {
     }
 }
 
-/* ---------------- Hero 识别卡 ---------------- */
+/* ---------------- 核心识曲卡 ---------------- */
 
 @Composable
-private fun HeroCard(
+private fun NowListeningCard(
     state: UiState,
     recordSeconds: Int,
     hasToken: Boolean,
@@ -410,40 +417,39 @@ private fun HeroCard(
     onOpenSettings: () -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.fillMaxWidth()
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 28.dp, horizontal = 20.dp)
-        ) {
-            // 顶部渐变强调条（M3 Tonal accent）
-            Box(
-                modifier = Modifier
-                    .width(44.dp)
-                    .height(4.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(
-                        Brush.horizontalGradient(
-                            listOf(
-                                MaterialTheme.colorScheme.primary,
-                                MaterialTheme.colorScheme.tertiary
-                            )
-                        )
+                .background(
+                    Brush.verticalGradient(
+                        0f to Color(0xFF2B2438),
+                        1f to MaterialTheme.colorScheme.surfaceContainerHigh
                     )
-            )
-            Spacer(Modifier.height(14.dp))
+                )
+                .padding(vertical = 24.dp, horizontal = 20.dp)
+        ) {
+            // 顶部状态徽章
             Text(
-                "听歌识曲",
-                style = MaterialTheme.typography.labelLarge,
+                "NOW LISTENING",
+                style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.primary,
+                letterSpacing = 2.sp,
                 fontWeight = FontWeight.SemiBold
             )
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "听歌识曲",
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Spacer(Modifier.height(24.dp))
 
-            // 麦克风按钮状态切换（带缩放 + 淡入淡出）
+            // 麦克风按钮（缩放 + 淡入淡出）
             AnimatedContent(
                 targetState = state,
                 transitionSpec = {
@@ -453,51 +459,100 @@ private fun HeroCard(
                 label = "micButtonState"
             ) { s ->
                 when (s) {
-                    UiState.Recording -> RecordingButton(recordSeconds)
-                    UiState.Recognizing -> RecognizingIndicator()
+                    UiState.Recording -> RecordingMicButton(recordSeconds)
+                    UiState.Recognizing -> RecognizingMicButton()
                     else -> BigMicButton(onClick = onRecognize)
                 }
             }
 
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(22.dp))
+
+            // 状态文本（三级层次）
             when (state) {
-                UiState.Recording -> Text(
-                    "正在聆听… 请靠近声源（$recordSeconds 秒）",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                UiState.Recognizing -> Text(
-                    "正在比对全球曲库…",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                else -> Text(
-                    "点击识别正在播放的音乐",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                UiState.Recording -> {
+                    Text(
+                        "正在聆听…",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "请靠近声源 · $recordSeconds 秒",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                UiState.Recognizing -> {
+                    Text(
+                        "正在比对全球曲库…",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "多个引擎并行搜索",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                else -> {
+                    Text(
+                        "开始识别",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "点击识别正在播放的音乐",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
 
+            // API 配置提醒（内置卡片内）
             if (!hasToken) {
-                Spacer(Modifier.height(16.dp))
-                // 柔和色调提示条
+                Spacer(Modifier.height(18.dp))
                 Surface(
                     shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
                     onClick = onOpenSettings,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
                     ) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(MaterialTheme.colorScheme.primaryContainer),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                Icons.Rounded.Cloud, null,
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "AudioTag API 尚未配置",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                "配置后即可使用相关识别服务",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                         Icon(
-                            Icons.Default.Cloud, null,
-                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        Text(
-                            "尚未配置 AudioTag API Key，点击去设置",
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            style = MaterialTheme.typography.bodyMedium
+                            Icons.Rounded.ChevronRight, null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 }
@@ -506,77 +561,182 @@ private fun HeroCard(
     }
 }
 
-/** 大圆形渐变识别按钮 */
+/** 大圆形识别按钮（双层紫色 + 柔和光晕 + 呼吸） */
 @Composable
 private fun BigMicButton(onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .size(150.dp)
-            .clip(CircleShape)
-            .background(
-                Brush.linearGradient(
-                    listOf(
-                        MaterialTheme.colorScheme.primary,
-                        MaterialTheme.colorScheme.tertiary
-                    )
-                )
-            )
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(Icons.Default.Mic, null, tint = Color.White, modifier = Modifier.size(52.dp))
-            Spacer(Modifier.height(6.dp))
-            Text("开始识别", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-        }
-    }
-}
-
-/** 录音中脉冲按钮 */
-@Composable
-private fun RecordingButton(recordSeconds: Int) {
-    val transition = rememberInfiniteTransition(label = "pulse")
-    val scale by transition.animateFloat(
-        initialValue = 1f,
-        targetValue = 1.08f,
-        animationSpec = infiniteRepeatable(tween(650), RepeatMode.Reverse),
-        label = "scale"
+    val transition = rememberInfiniteTransition(label = "idleGlow")
+    val glow by transition.animateFloat(
+        initialValue = 0.35f,
+        targetValue = 0.6f,
+        animationSpec = infiniteRepeatable(tween(1800, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "glow"
     )
     Box(
+        contentAlignment = Alignment.Center,
         modifier = Modifier
-            .size(150.dp)
-            .scale(scale)
+            .size(112.dp)
             .clip(CircleShape)
-            .background(
-                Brush.linearGradient(
-                    listOf(
-                        MaterialTheme.colorScheme.primary,
-                        MaterialTheme.colorScheme.secondary
-                    )
-                )
-            ),
-        contentAlignment = Alignment.Center
+            .clickable(onClick = onClick)
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(Icons.Default.Mic, null, tint = Color.White, modifier = Modifier.size(48.dp))
-            Spacer(Modifier.height(4.dp))
-            Text("$recordSeconds", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        // 外层柔和光晕（克制的品牌光）
+        Box(
+            modifier = Modifier
+                .size(112.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primary.copy(alpha = glow * 0.20f))
+        )
+        // 中层半透明
+        Box(
+            modifier = Modifier
+                .size(92.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.30f))
+        )
+        // 内层渐变实心 + 白麦克风
+        Box(
+            modifier = Modifier
+                .size(76.dp)
+                .clip(CircleShape)
+                .background(
+                    Brush.linearGradient(
+                        listOf(
+                            MaterialTheme.colorScheme.primary,
+                            Color(0xFF8B6FE8)
+                        )
+                    )
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                Icons.Rounded.Mic, null,
+                tint = Color.White,
+                modifier = Modifier.size(36.dp)
+            )
         }
     }
 }
 
-/** 识别中指示器 */
+/** 录音中：呼吸圆形 + 秒数 + 声波动画 */
 @Composable
-private fun RecognizingIndicator() {
-    Box(
-        modifier = Modifier.size(150.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        CircularProgressIndicator(
-            modifier = Modifier.size(56.dp),
-            strokeWidth = 5.dp,
-            color = MaterialTheme.colorScheme.primary
+private fun RecordingMicButton(recordSeconds: Int) {
+    val transition = rememberInfiniteTransition(label = "recording")
+    val scale by transition.animateFloat(
+        initialValue = 1f,
+        targetValue = 1.06f,
+        animationSpec = infiniteRepeatable(tween(700), RepeatMode.Reverse),
+        label = "scale"
+    )
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(112.dp)) {
+            Box(
+                modifier = Modifier
+                    .size(112.dp)
+                    .scale(scale)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.error.copy(alpha = 0.18f))
+            )
+            Box(
+                modifier = Modifier
+                    .size(92.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.error.copy(alpha = 0.30f))
+            )
+            Box(
+                modifier = Modifier
+                    .size(76.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.error),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(
+                        Icons.Rounded.Mic, null,
+                        tint = Color.White,
+                        modifier = Modifier.size(28.dp)
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        "$recordSeconds",
+                        color = Color.White,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        WaveformBars()
+    }
+}
+
+/** 识别中：旋转渐变环 + 音符 */
+@Composable
+private fun RecognizingMicButton() {
+    val transition = rememberInfiniteTransition(label = "recognizing")
+    val angle by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(1100, easing = LinearEasing)),
+        label = "spin"
+    )
+    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(112.dp)) {
+        Box(
+            modifier = Modifier
+                .size(112.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
         )
+        Box(
+            modifier = Modifier
+                .size(76.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primaryContainer),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                Icons.Rounded.MusicNote, null,
+                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.size(32.dp)
+            )
+        }
+        // 外圈旋转弧
+        Box(
+            modifier = Modifier
+                .size(100.dp)
+                .graphicsLayer { rotationZ = angle }
+                .border(2.dp, MaterialTheme.colorScheme.primary, CircleShape)
+        )
+    }
+}
+
+/** 录音声波（克制动画） */
+@Composable
+private fun WaveformBars() {
+    val transition = rememberInfiniteTransition(label = "wave")
+    val peaks = listOf(8f, 14f, 20f, 26f, 20f, 14f, 8f)
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.height(28.dp)
+    ) {
+        peaks.forEachIndexed { i, peak ->
+            val h by transition.animateFloat(
+                initialValue = peak * 0.4f,
+                targetValue = peak,
+                animationSpec = infiniteRepeatable(
+                    tween(320 + i * 55, easing = FastOutSlowInEasing),
+                    RepeatMode.Reverse
+                ),
+                label = "bar$i"
+            )
+            Box(
+                modifier = Modifier
+                    .width(4.dp)
+                    .height(h.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(MaterialTheme.colorScheme.error.copy(alpha = 0.75f))
+            )
+        }
     }
 }
 
@@ -587,46 +747,59 @@ private fun RecognizingIndicator() {
 private fun ResultCard(result: RecognitionResult, onRetry: () -> Unit) {
     val context = LocalContext.current
     Surface(
-        shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(20.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
                         .size(40.dp)
-                        .clip(CircleShape)
+                        .clip(RoundedCornerShape(12.dp))
                         .background(MaterialTheme.colorScheme.primaryContainer),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        Icons.Default.MusicNote, null,
+                        Icons.Rounded.MusicNote, null,
                         tint = MaterialTheme.colorScheme.onPrimaryContainer,
                         modifier = Modifier.size(22.dp)
                     )
                 }
                 Spacer(Modifier.width(12.dp))
                 Column {
-                    Text("识别结果", fontWeight = FontWeight.Bold)
+                    Text(
+                        "识别结果",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
                     Text(
                         "选择平台跳转",
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
 
             Spacer(Modifier.height(16.dp))
-            Text(result.title, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Text(
+                result.title,
+                style = MaterialTheme.typography.headlineMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
             Spacer(Modifier.height(4.dp))
             Text(
                 result.artist,
-                fontSize = 16.sp,
+                style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.tertiary
             )
             result.album?.let {
                 Spacer(Modifier.height(2.dp))
-                Text("专辑：$it", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    "专辑：$it",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
 
             Spacer(Modifier.height(16.dp))
@@ -648,7 +821,7 @@ private fun ResultCard(result: RecognitionResult, onRetry: () -> Unit) {
                         contentColor = MaterialTheme.colorScheme.onPrimary
                     )
                 ) {
-                    Icon(Icons.Default.Refresh, null, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.Refresh, null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("再试一次")
                 }
@@ -659,7 +832,7 @@ private fun ResultCard(result: RecognitionResult, onRetry: () -> Unit) {
                         contentColor = MaterialTheme.colorScheme.onSurface
                     )
                 ) {
-                    Icon(Icons.Default.Share, null, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.Share, null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("分享")
                 }
@@ -674,7 +847,7 @@ private fun PlatformChip(link: PlatformLink) {
     val context = LocalContext.current
     Surface(
         onClick = { openUrl(context, link.url) },
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.secondaryContainer
     ) {
         Row(
@@ -685,7 +858,7 @@ private fun PlatformChip(link: PlatformLink) {
                 modifier = Modifier
                     .size(20.dp)
                     .clip(CircleShape)
-                    .background(Color(link.color)),
+                    .background(Color(link.color).copy(alpha = 0.9f)),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
@@ -699,8 +872,9 @@ private fun PlatformChip(link: PlatformLink) {
             Text(
                 link.name,
                 color = MaterialTheme.colorScheme.onSecondaryContainer,
-                fontWeight = FontWeight.Medium,
-                fontSize = 13.sp
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
@@ -712,7 +886,8 @@ private fun PlatformChip(link: PlatformLink) {
 private fun ErrorCard(message: String, onRetry: () -> Unit) {
     Surface(
         shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.errorContainer
+        color = MaterialTheme.colorScheme.errorContainer,
+        modifier = Modifier.fillMaxWidth()
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -720,13 +895,25 @@ private fun ErrorCard(message: String, onRetry: () -> Unit) {
                 .fillMaxWidth()
                 .padding(24.dp)
         ) {
-            Icon(
-                Icons.Default.ErrorOutline, null,
-                tint = MaterialTheme.colorScheme.onErrorContainer,
-                modifier = Modifier.size(40.dp)
-            )
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(MaterialTheme.colorScheme.error.copy(alpha = 0.18f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Rounded.ErrorOutline, null,
+                    tint = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
             Spacer(Modifier.height(12.dp))
-            Text("识别失败", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onErrorContainer)
+            Text(
+                "识别失败",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onErrorContainer
+            )
             Spacer(Modifier.height(6.dp))
             Text(
                 message,
@@ -742,7 +929,7 @@ private fun ErrorCard(message: String, onRetry: () -> Unit) {
                     contentColor = MaterialTheme.colorScheme.errorContainer
                 )
             ) {
-                Icon(Icons.Default.Refresh, null, modifier = Modifier.size(18.dp))
+                Icon(Icons.Rounded.Refresh, null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
                 Text("重试")
             }
@@ -753,14 +940,25 @@ private fun ErrorCard(message: String, onRetry: () -> Unit) {
 /* ---------------- 平台仪表盘 ---------------- */
 
 @Composable
-private fun SectionTitle(text: String) {
-    Text(
-        text,
-        style = MaterialTheme.typography.titleSmall,
-        fontWeight = FontWeight.Bold,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(top = 4.dp)
-    )
+private fun SectionTitle(text: String, subtitle: String? = null) {
+    Row(
+        verticalAlignment = Alignment.Bottom,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Text(
+            text,
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.weight(1f)
+        )
+        subtitle?.let {
+            Text(
+                it,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
 }
 
 @Composable
@@ -777,13 +975,14 @@ private fun PlatformDashboard(platforms: List<PlatformInfo>) {
     }
 }
 
-/** 平台入口柔和色调卡片（紧凑网格） */
+/** 平台入口 Tonal Card（双列网格，统一高度） */
 @Composable
 private fun PlatformTile(info: PlatformInfo, modifier: Modifier = Modifier) {
     val context = LocalContext.current
+    val brand = Color(info.color)
     Surface(
         onClick = { openUrl(context, info.url) },
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = modifier
     ) {
@@ -791,31 +990,32 @@ private fun PlatformTile(info: PlatformInfo, modifier: Modifier = Modifier) {
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp)
         ) {
+            // Logo 容器（品牌色低饱和背景 + 首字母，控制饱和度）
             Box(
                 modifier = Modifier
-                    .size(34.dp)
-                    .clip(CircleShape)
-                    .background(Color(info.color)),
+                    .size(30.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(brand.copy(alpha = 0.18f)),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     info.name.take(1),
-                    color = Color.White,
+                    color = brand,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp
+                    fontSize = 13.sp
                 )
             }
             Spacer(Modifier.width(10.dp))
             Text(
                 info.name,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 13.sp,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
             Icon(
-                Icons.Default.ChevronRight, null,
+                Icons.Rounded.ChevronRight, null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(16.dp)
             )
@@ -838,13 +1038,17 @@ private fun HistorySection(
             modifier = Modifier.fillMaxWidth()
         ) {
             Text(
-                "共 ${entries.size} 条",
-                style = MaterialTheme.typography.labelSmall,
+                "共 ${entries.size} 首",
+                style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f)
             )
             TextButton(onClick = onClear) {
-                Text("清空", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    "清空",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelMedium
+                )
             }
         }
         entries.forEach { entry ->
@@ -869,44 +1073,58 @@ private fun HistoryCard(entry: HistoryEntry, onOpen: () -> Unit, onDelete: () ->
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.padding(start = 14.dp, end = 4.dp, top = 10.dp, bottom = 10.dp)
         ) {
+            // 封面占位（渐变 + 音乐图标，不伪造真实封面）
             Box(
                 modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primaryContainer),
+                    .size(48.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(
+                        Brush.linearGradient(
+                            listOf(
+                                MaterialTheme.colorScheme.primaryContainer,
+                                MaterialTheme.colorScheme.tertiaryContainer
+                            )
+                        )
+                    ),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    Icons.Default.MusicNote, null,
+                    Icons.Rounded.MusicNote, null,
                     tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(22.dp)
                 )
             }
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     entry.result.title,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 14.sp,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                Spacer(Modifier.height(2.dp))
                 Text(
-                    "${entry.result.artist} · ${formatTime(entry.timestamp)}",
-                    style = MaterialTheme.typography.labelSmall,
+                    entry.result.artist,
+                    style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                Text(
+                    formatTime(entry.timestamp),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                )
             }
             Icon(
-                Icons.Default.ChevronRight, null,
+                Icons.Rounded.ChevronRight, null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(18.dp)
             )
             IconButton(onClick = onDelete) {
                 Icon(
-                    Icons.Default.Delete, contentDescription = "删除",
+                    Icons.Rounded.Delete, contentDescription = "删除",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(18.dp)
                 )
@@ -915,16 +1133,71 @@ private fun HistoryCard(entry: HistoryEntry, onOpen: () -> Unit, onDelete: () ->
     }
 }
 
+/** 历史空状态 */
+@Composable
+private fun EmptyState(onRecognize: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 32.dp, horizontal = 20.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(56.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Rounded.History, null,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(28.dp)
+                )
+            }
+            Spacer(Modifier.height(14.dp))
+            Text(
+                "还没有识别记录",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "点上面的麦克风，识别第一首歌",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(14.dp))
+            Button(
+                onClick = onRecognize,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                )
+            ) {
+                Icon(Icons.Rounded.Mic, null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("去识别")
+            }
+        }
+    }
+}
+
 private fun formatTime(timestamp: Long): String =
     SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(timestamp))
 
-/* ---------------- 悬浮识曲开关 ---------------- */
+/* ---------------- 快捷识别卡（悬浮识曲） ---------------- */
 
 @Composable
-private fun FloatingSection(enabled: Boolean, onToggle: (Boolean) -> Unit) {
+private fun QuickFloatCard(enabled: Boolean, onToggle: (Boolean) -> Unit) {
     val context = LocalContext.current
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -936,22 +1209,26 @@ private fun FloatingSection(enabled: Boolean, onToggle: (Boolean) -> Unit) {
                 Box(
                     modifier = Modifier
                         .size(40.dp)
-                        .clip(CircleShape)
+                        .clip(RoundedCornerShape(12.dp))
                         .background(MaterialTheme.colorScheme.primaryContainer),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        Icons.Default.Mic, null,
+                        Icons.Rounded.Mic, null,
                         tint = MaterialTheme.colorScheme.onPrimaryContainer,
                         modifier = Modifier.size(20.dp)
                     )
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("悬浮识曲", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                     Text(
-                        if (enabled) "悬浮球运行中 · 点开关关闭" else "在其他 App 上方识别音乐",
-                        style = MaterialTheme.typography.labelSmall,
+                        "悬浮识曲",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        if (enabled) "悬浮球运行中" else "在其他 App 中随时识别音乐",
+                        style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -968,7 +1245,7 @@ private fun FloatingSection(enabled: Boolean, onToggle: (Boolean) -> Unit) {
                     .padding(horizontal = 14.dp, vertical = 12.dp)
             ) {
                 Icon(
-                    Icons.Default.Settings, null,
+                    Icons.Rounded.Settings, null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(18.dp)
                 )
@@ -985,12 +1262,32 @@ private fun FloatingSection(enabled: Boolean, onToggle: (Boolean) -> Unit) {
                 )
                 Spacer(Modifier.width(4.dp))
                 Icon(
-                    Icons.Default.ChevronRight, null,
+                    Icons.Rounded.ChevronRight, null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(18.dp)
                 )
             }
         }
+    }
+}
+
+/** 底部辅助信息卡（识别链，低对比、不抢视觉） */
+@Composable
+private fun ServiceInfoCard() {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Text(
+            "识别链：AudioTag → 网易云 → 酷狗 → Shazam → AudD → ACRCloud",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 12.dp)
+        )
     }
 }
 

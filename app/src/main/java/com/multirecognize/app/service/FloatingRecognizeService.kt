@@ -225,13 +225,13 @@ class FloatingRecognizeService : Service() {
 
     private fun bubbleGradient() = GradientDrawable().apply {
         shape = GradientDrawable.OVAL
-        setColors(intArrayOf(0xFF6C5CE7.toInt(), 0xFFA55EEA.toInt()))
+        setColors(intArrayOf(0xFFA78BFA.toInt(), 0xFF8B6FE8.toInt()))
         orientation = GradientDrawable.Orientation.TL_BR
     }
 
     private fun recordingGradient() = GradientDrawable().apply {
         shape = GradientDrawable.OVAL
-        setColors(intArrayOf(0xFFE53935.toInt(), 0xFFFF7043.toInt()))
+        setColors(intArrayOf(0xFFF28B82.toInt(), 0xFFE57373.toInt()))
         orientation = GradientDrawable.Orientation.TL_BR
     }
 
@@ -447,7 +447,7 @@ class FloatingRecognizeService : Service() {
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = dp(24).toFloat()
-                setColor(0xF21F2026.toInt())
+                setColor(0xF2292A36.toInt())
             }
         }
 
@@ -459,7 +459,7 @@ class FloatingRecognizeService : Service() {
         val title = TextView(this).apply {
             text = result?.title ?: "悬浮识曲"
             textSize = 18f
-            setTextColor(0xFFE5E1E9.toInt())
+            setTextColor(0xFFF5F3FF.toInt())
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
         header.addView(title)
@@ -471,7 +471,7 @@ class FloatingRecognizeService : Service() {
         val artist = TextView(this).apply {
             text = result?.artist ?: ""
             textSize = 14f
-            setTextColor(0xFFA55EEA.toInt())
+            setTextColor(0xFF80CBC4.toInt())
             setPadding(0, dp(4), 0, 0)
         }
         root.addView(artist)
@@ -480,7 +480,7 @@ class FloatingRecognizeService : Service() {
         val statusText = TextView(this).apply {
             text = status ?: "识别结果"
             textSize = 13f
-            setTextColor(0xFFC7C5D0.toInt())
+            setTextColor(0xFF9996A8.toInt())
             setPadding(0, dp(6), 0, dp(6))
         }
         root.addView(statusText)
@@ -518,7 +518,7 @@ class FloatingRecognizeService : Service() {
         val hint = TextView(this).apply {
             text = "点气泡收起 · 长按气泡退出悬浮窗"
             textSize = 11f
-            setTextColor(0xFF8F909A.toInt())
+            setTextColor(0xFF777486.toInt())
             setPadding(0, dp(10), 0, 0)
         }
         root.addView(hint)
@@ -563,7 +563,7 @@ class FloatingRecognizeService : Service() {
         val tv = TextView(this).apply {
             this.text = text
             textSize = 16f
-            setTextColor(0xFFC7C5D0.toInt())
+            setTextColor(0xFF9996A8.toInt())
             setPadding(dp(10), dp(2), dp(10), dp(2))
             setOnClickListener { onClick() }
         }
@@ -574,14 +574,14 @@ class FloatingRecognizeService : Service() {
         val tv = TextView(this).apply {
             text = "● ${link.name}"
             textSize = 13f
-            setTextColor(0xFFE5DFFF.toInt())
+            setTextColor(0xFFE9E1FF.toInt())
             setPadding(dp(10), dp(9), dp(10), dp(9))
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = dp(12).toFloat()
-                setColor(0xFF49436B.toInt())
+                setColor(0xFF3A3157.toInt())
             }
             layoutParams = LinearLayout.LayoutParams(
                 0,
