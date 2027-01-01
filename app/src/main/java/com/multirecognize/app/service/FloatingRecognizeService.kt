@@ -16,18 +16,17 @@ import android.content.pm.ServiceInfo
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.os.Build
 import android.os.IBinder
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
-import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.LinearInterpolator
 import android.widget.FrameLayout
-import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.animation.doOnEnd
 import androidx.core.app.NotificationCompat
@@ -37,8 +36,8 @@ import com.multirecognize.app.audio.AudioRecorder
 import com.multirecognize.app.data.PlatformLink
 import com.multirecognize.app.data.RecognitionHistory
 import com.multirecognize.app.data.RecognitionResult
+import com.multirecognize.app.data.SettingsStore
 import com.multirecognize.app.recognition.MultiRecognizer
-import com.multirecognize.app.recognition.RecognitionConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -49,6 +48,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 import kotlin.math.max
 
 /**
@@ -57,7 +57,9 @@ import kotlin.math.max
  * 气泡交互：
  *  - 点击：录音中→提前停止并识别；面板展开→收起；空闲→开始录音
  *  - 长按：退出悬浮窗
- *  - 拖动：任意位置（限制在屏幕内）
+ *  - 拖动：任意位置（限制在屏幕内，松手吸附左右边缘）
+ *
+ * 结果面板由 [FloatingPanelBuilder] 构建，服务只负责窗口管理与业务流程。
  */
 class FloatingRecognizeService : Service() {
 
@@ -65,6 +67,7 @@ class FloatingRecognizeService : Service() {
         private const val NOTIF_CHANNEL = "float_channel"
         private const val NOTIF_ID = 1001
         private const val RECORD_SECONDS = 8
+        private const val ACTION_STOP = "com.multirecognize.app.action.STOP_FLOAT"
 
         private val _running = MutableStateFlow(false)
 
@@ -76,19 +79,23 @@ class FloatingRecognizeService : Service() {
             private set
 
         fun start(context: Context) {
-            val intent = Intent(context, FloatingRecognizeService::class.java)
-            context.startForegroundService(intent)
+            try {
+                val intent = Intent(context, FloatingRecognizeService::class.java)
+                context.startForegroundService(intent)
+            } catch (_: Exception) {
+            }
         }
 
         fun stop(context: Context) {
-            val intent = Intent(context, FloatingRecognizeService::class.java)
-            context.startService(intent)
-            context.stopService(intent)
+            try {
+                context.stopService(Intent(context, FloatingRecognizeService::class.java))
+            } catch (_: Exception) {
+            }
         }
     }
 
     private lateinit var windowManager: WindowManager
-    private lateinit var prefs: android.content.SharedPreferences
+    private lateinit var panelBuilder: FloatingPanelBuilder
     private var bubble: View? = null
     private var panel: View? = null
     private var bubbleText: TextView? = null
@@ -115,21 +122,32 @@ class FloatingRecognizeService : Service() {
         isRunning = true
         _running.value = true
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
-        prefs = getSharedPreferences("multi_song_prefs", Context.MODE_PRIVATE)
+        panelBuilder = FloatingPanelBuilder(this)
         createChannel()
         startAsForeground()
         showBubble()
     }
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        return START_STICKY
+    }
 
     override fun onDestroy() {
         isRunning = false
         _running.value = false
+        SettingsStore.saveFloatEnabled(this, false)
         scope.cancel()
         recordJob?.cancel()
         pulseAnimator?.cancel()
-        recorder?.stop()
+        try {
+            recorder?.stop()
+        } catch (_: Exception) {
+        }
+        recorder = null
         removeView(bubble); bubble = null
         removeView(panel); panel = null
         try {
@@ -165,7 +183,7 @@ class FloatingRecognizeService : Service() {
         )
         val stopIntent = PendingIntent.getService(
             this, 1,
-            Intent(this, FloatingRecognizeService::class.java).setAction("stop"),
+            Intent(this, FloatingRecognizeService::class.java).setAction(ACTION_STOP),
             PendingIntent.FLAG_IMMUTABLE
         )
         return NotificationCompat.Builder(this, NOTIF_CHANNEL)
@@ -203,10 +221,11 @@ class FloatingRecognizeService : Service() {
         ).apply {
             gravity = Gravity.TOP or Gravity.START
             // 恢复上次记录的位置（吸附后保存），首次使用默认在右侧中部
-            val savedX = prefs.getInt("float_x", -1)
-            val savedY = prefs.getInt("float_y", -1)
-            x = if (savedX >= 0) savedX.coerceIn(0, screenWidth() - size) else screenWidth() - size - dp(16)
-            y = if (savedY >= 0) savedY.coerceIn(0, screenHeight() - size) else screenHeight() / 3
+            val saved = SettingsStore.loadBubblePosition(this@FloatingRecognizeService)
+            x = if (saved != null) saved.first.coerceIn(0, max(0, screenWidth() - size))
+            else max(0, screenWidth() - size - dp(16))
+            y = if (saved != null) saved.second.coerceIn(0, max(0, screenHeight() - size))
+            else screenHeight() / 3
         }
 
         bubble.setOnTouchListener { _, event -> handleDrag(event, params, bubble) }
@@ -282,7 +301,7 @@ class FloatingRecognizeService : Service() {
                 val dx = (event.rawX - dragTouchX).toInt()
                 val dy = (event.rawY - dragTouchY).toInt()
                 // 用系统触摸阈值判定拖动，避免点击误判
-                if (!dragMoved && (kotlin.math.abs(dx) > touchSlop || kotlin.math.abs(dy) > touchSlop)) {
+                if (!dragMoved && (abs(dx) > touchSlop || abs(dy) > touchSlop)) {
                     dragMoved = true
                 }
                 if (dragMoved) {
@@ -319,10 +338,10 @@ class FloatingRecognizeService : Service() {
     private fun snapToEdge(params: WindowManager.LayoutParams, view: View) {
         val vw = if (view.width > 0) view.width else params.width
         val centerX = params.x + vw / 2
-        val targetX = if (centerX < screenWidth() / 2) 0 else screenWidth() - vw
+        val targetX = if (centerX < screenWidth() / 2) 0 else max(0, screenWidth() - vw)
         val startX = params.x
         if (startX == targetX) {
-            savePosition(startX, params.y)
+            SettingsStore.saveBubblePosition(this, startX, params.y)
             return
         }
         ValueAnimator.ofInt(startX, targetX).apply {
@@ -335,17 +354,9 @@ class FloatingRecognizeService : Service() {
                 } catch (_: Exception) {
                 }
             }
-            doOnEnd { savePosition(params.x, params.y) }
+            doOnEnd { SettingsStore.saveBubblePosition(this@FloatingRecognizeService, params.x, params.y) }
             start()
         }
-    }
-
-    /** 记录小球位置 */
-    private fun savePosition(x: Int, y: Int) {
-        prefs.edit()
-            .putInt("float_x", x)
-            .putInt("float_y", y)
-            .apply()
     }
 
     /* ---------------- 录音 & 识别 ---------------- */
@@ -373,7 +384,7 @@ class FloatingRecognizeService : Service() {
                 bubbleText?.text = i.toString()
                 delay(1000)
             }
-            finalizeRecording(buildConfig())
+            finalizeRecording()
         }
     }
 
@@ -381,27 +392,11 @@ class FloatingRecognizeService : Service() {
     private fun stopAndRecognize() {
         recordJob?.cancel()
         recordJob = null
-        finalizeRecording(buildConfig())
+        finalizeRecording()
     }
 
-    /** 读取所有识别引擎的配置。 */
-    private fun buildConfig(): RecognitionConfig = RecognitionConfig(
-        audioTagKey = prefs.getString("audiotag_api_key", "") ?: "",
-        auddToken = prefs.getString("audd_api_token", "") ?: "",
-        acrCloudHost = prefs.getString("acrcloud_host", "") ?: "",
-        acrCloudAccessKey = prefs.getString("acrcloud_access_key", "") ?: "",
-        acrCloudAccessSecret = prefs.getString("acrcloud_access_secret", "") ?: "",
-        enableAudioTag = prefs.getBoolean("enable_audiotag", true),
-        enableNetease = prefs.getBoolean("enable_netease", true),
-        enableKugou = prefs.getBoolean("enable_kugou", true),
-        enableShazam = prefs.getBoolean("enable_shazam", true),
-        enableAudd = prefs.getBoolean("enable_audd", true),
-        enableAcrCloud = prefs.getBoolean("enable_acrcloud", true),
-        parallelMode = prefs.getBoolean("parallel_mode", false),
-    )
-
     /** 停止录音并上传识别 */
-    private fun finalizeRecording(config: RecognitionConfig) {
+    private fun finalizeRecording() {
         val r = recorder ?: return
         recorder = null
         resetBubble()
@@ -417,6 +412,7 @@ class FloatingRecognizeService : Service() {
         showPanel(null, "正在识别…", emptyList())
         scope.launch {
             try {
+                val config = SettingsStore.loadConfig(this@FloatingRecognizeService)
                 val result = MultiRecognizer.recognize(audio, config, this@FloatingRecognizeService)
                 RecognitionHistory.add(this@FloatingRecognizeService, result)
                 showPanel(result, null, result.platforms)
@@ -440,89 +436,16 @@ class FloatingRecognizeService : Service() {
     ) {
         hidePanel()
 
+        val root = panelBuilder.build(
+            result = result,
+            status = status,
+            platforms = platforms,
+            onCollapse = { hidePanel() },
+            onClose = { hidePanel() },
+            onOpenLink = { link -> openLink(link) }
+        )
+
         val width = dp(300)
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(14), dp(18), dp(16))
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(24).toFloat()
-                setColor(0xF2292A36.toInt())
-            }
-        }
-
-        // 顶部：标题 + 收起(—) + 关闭(✕)
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        val title = TextView(this).apply {
-            text = result?.title ?: "悬浮识曲"
-            textSize = 18f
-            setTextColor(0xFFF5F3FF.toInt())
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        header.addView(title)
-        header.addView(panelButton("—") { hidePanel() })
-        header.addView(panelButton("✕") { hidePanel() })
-        root.addView(header)
-
-        // 歌手
-        val artist = TextView(this).apply {
-            text = result?.artist ?: ""
-            textSize = 14f
-            setTextColor(0xFF80CBC4.toInt())
-            setPadding(0, dp(4), 0, 0)
-        }
-        root.addView(artist)
-
-        // 状态文本
-        val statusText = TextView(this).apply {
-            text = status ?: "识别结果"
-            textSize = 13f
-            setTextColor(0xFF9996A8.toInt())
-            setPadding(0, dp(6), 0, dp(6))
-        }
-        root.addView(statusText)
-
-        // 平台按钮（2 列网格，避免 15 个竖排太长）
-        val platformsBox = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(4), 0, 0)
-        }
-        platforms.chunked(2).forEach { rowLinks ->
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                val lp = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                )
-                lp.topMargin = dp(6)
-                layoutParams = lp
-            }
-            rowLinks.forEach { link ->
-                val btn = platformButton(link)
-                if (row.childCount > 0) {
-                    (btn.layoutParams as LinearLayout.LayoutParams).marginStart = dp(8)
-                }
-                row.addView(btn)
-            }
-            if (rowLinks.size == 1) {
-                row.addView(View(this), LinearLayout.LayoutParams(0, 0, 1f))
-            }
-            platformsBox.addView(row)
-        }
-        root.addView(platformsBox)
-
-        // 提示
-        val hint = TextView(this).apply {
-            text = "点气泡收起 · 长按气泡退出悬浮窗"
-            textSize = 11f
-            setTextColor(0xFF777486.toInt())
-            setPadding(0, dp(10), 0, 0)
-        }
-        root.addView(hint)
-
         val params = WindowManager.LayoutParams(
             width,
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -558,46 +481,13 @@ class FloatingRecognizeService : Service() {
         bubble?.alpha = 1f
     }
 
-    /** 面板顶部小按钮 */
-    private fun panelButton(text: String, onClick: () -> Unit): TextView {
-        val tv = TextView(this).apply {
-            this.text = text
-            textSize = 16f
-            setTextColor(0xFF9996A8.toInt())
-            setPadding(dp(10), dp(2), dp(10), dp(2))
-            setOnClickListener { onClick() }
+    private fun openLink(link: PlatformLink) {
+        try {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(link.url))
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(intent)
+        } catch (_: Exception) {
         }
-        return tv
-    }
-
-    private fun platformButton(link: PlatformLink): TextView {
-        val tv = TextView(this).apply {
-            text = "● ${link.name}"
-            textSize = 13f
-            setTextColor(0xFFE9E1FF.toInt())
-            setPadding(dp(10), dp(9), dp(10), dp(9))
-            maxLines = 1
-            ellipsize = android.text.TextUtils.TruncateAt.END
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(12).toFloat()
-                setColor(0xFF3A3157.toInt())
-            }
-            layoutParams = LinearLayout.LayoutParams(
-                0,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                1f
-            )
-            setOnClickListener {
-                try {
-                    val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(link.url))
-                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    startActivity(intent)
-                } catch (_: Exception) {
-                }
-            }
-        }
-        return tv
     }
 
     /* ---------------- 工具 ---------------- */

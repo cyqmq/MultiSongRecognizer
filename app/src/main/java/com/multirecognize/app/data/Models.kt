@@ -19,3 +19,10 @@ data class RecognitionResult(
     val songLink: String? = null,
     val platforms: List<PlatformLink>
 )
+
+/** 一条识别历史 */
+data class HistoryEntry(
+    val id: String,
+    val result: RecognitionResult,
+    val timestamp: Long
+)

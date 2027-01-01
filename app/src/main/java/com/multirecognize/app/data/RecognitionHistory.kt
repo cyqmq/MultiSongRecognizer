@@ -5,38 +5,26 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 
-/** 一条识别历史 */
-data class HistoryEntry(
-    val id: String,
-    val result: RecognitionResult,
-    val timestamp: Long
-)
-
 /**
  * 识别历史存储（SharedPreferences + JSON，轻量无依赖）。
+ * 最多保留 [MAX_ENTRIES] 条，新的在前。
  */
 object RecognitionHistory {
 
-    private const val PREFS = "multi_song_prefs"
     private const val KEY = "history"
     private const val MAX_ENTRIES = 50
 
     fun add(context: Context, result: RecognitionResult) {
         val entries = getAll(context).toMutableList()
         entries.add(0, HistoryEntry(UUID.randomUUID().toString(), result, System.currentTimeMillis()))
-        val trimmed = entries.take(MAX_ENTRIES)
-        val arr = JSONArray()
-        trimmed.forEach { arr.put(it.toJson()) }
-        prefs(context).edit().putString(KEY, arr.toString()).apply()
+        saveAll(context, entries.take(MAX_ENTRIES))
     }
 
     fun getAll(context: Context): List<HistoryEntry> {
         val raw = prefs(context).getString(KEY, null) ?: return emptyList()
         return try {
             val arr = JSONArray(raw)
-            (0 until arr.length()).mapNotNull { i ->
-                arr.optJSONObject(i)?.toEntry()
-            }
+            (0 until arr.length()).mapNotNull { i -> arr.optJSONObject(i)?.toEntry() }
         } catch (_: Exception) {
             emptyList()
         }
@@ -59,7 +47,7 @@ object RecognitionHistory {
     }
 
     private fun prefs(context: Context) =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        context.getSharedPreferences(SettingsStore.PREFS, Context.MODE_PRIVATE)
 
     /* ---- 序列化 ---- */
 
